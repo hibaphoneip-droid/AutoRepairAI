@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>AutoRepair AI — Smartphone Diagnostics Workstation</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/styles.css?v=1.2.0">
+  <link rel="stylesheet" href="/static/styles.css?v=1.3.0">
 </head>
 <body>
 <div class="app-shell">
@@ -229,6 +229,7 @@
           <div class="report-head">
             <div><strong id="report-title"></strong> <span class="badge" data-i18n="badge_readonly">قراءة فقط</span></div>
             <div class="actions">
+              <button class="btn small primary" onclick="openCustomerReport()"><span class="ico" data-icon="print"></span><span data-i18n="btn_customer_report">تقرير العميل (PDF)</span></button>
               <button class="btn small" onclick="analyzeFromReport()"><span class="ico" data-icon="ai"></span><span data-i18n="btn_ai_from_report">تحليل بالذكاء الاصطناعي</span></button>
               <button class="btn small" onclick="copyReport()"><span class="ico" data-icon="copy"></span><span data-i18n="btn_copy_json">نسخ JSON</span></button>
               <button class="btn small" onclick="downloadReport()"><span class="ico" data-icon="download"></span><span data-i18n="btn_download">تنزيل التقرير</span></button>
@@ -385,16 +386,21 @@
           </div>
           <div class="actions">
             <button class="btn primary" id="btn-hw-all" onclick="runServiceTest('full')"><span class="ico" data-icon="play"></span><span data-i18n="btn_hw_all">فحص العتاد الشامل</span></button>
+            <button class="btn primary" onclick="openCustomerReport()"><span class="ico" data-icon="print"></span><span data-i18n="btn_customer_report">تقرير العميل (PDF)</span></button>
             <button class="btn" onclick="printServiceResult()"><span class="ico" data-icon="print"></span><span data-i18n="btn_print">طباعة النتيجة</span></button>
           </div>
         </div>
         <p class="hint">اختر هاتف Android من قسم الأجهزة ثم اختر الخدمة. كل الفحوصات للقراءة فقط ولا تغيّر أي إعداد على الجهاز.</p>
+        <p class="hint" data-i18n="svc_customer_hint">لإنشاء تقرير العميل الموحّد نفّذ التشخيص الشامل وفحص خدمة الصيانة للجهاز نفسه، ثم اضغط «تقرير العميل (PDF)».</p>
         <p class="hint" id="service-device-msg">اختر هاتفاً من قسم الأجهزة لبدء خدمة الفحص.</p>
         <div class="service-grid" id="service-grid"></div>
         <div id="service-progress" class="progress" hidden><div class="spinner"></div><span data-i18n="svc_progress">جاري تنفيذ الفحص…</span></div>
         <div class="card" id="service-result" hidden>
           <div class="report-head">
             <div><strong id="service-result-title"></strong> <span class="badge" id="service-result-badge">قراءة فقط</span></div>
+            <div class="actions">
+              <button class="btn small primary" onclick="openCustomerReport()"><span class="ico" data-icon="print"></span><span data-i18n="btn_customer_report">تقرير العميل (PDF)</span></button>
+            </div>
           </div>
           <p class="frp-summary" id="service-result-summary"></p>
           <div id="service-result-body"></div>
@@ -432,6 +438,7 @@
               <option value="frp_check" data-i18n="ev_frp_check">فحص FRP</option>
               <option value="transfer" data-i18n="ev_transfer">نقل بيانات</option>
               <option value="service_test" data-i18n="ev_service_test">فحص خدمة</option>
+              <option value="customer_report" data-i18n="ev_customer_report">تقرير العميل</option>
             </select>
             <select id="history-status" aria-label="Status">
               <option value="" data-i18n="hist_all_status">كل الحالات</option>
@@ -511,6 +518,6 @@
 </div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="/static/app.js?v=1.2.0"></script>
+<script src="/static/app.js?v=1.3.0"></script>
 </body>
 </html>

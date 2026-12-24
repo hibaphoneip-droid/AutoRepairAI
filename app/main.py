@@ -11,7 +11,7 @@ from .actions import execute
 from .policy import ACTIONS
 
 load_dotenv()
-app = FastAPI(title="AutoRepair AI", version="1.2.0")
+app = FastAPI(title="AutoRepair AI", version="1.3.0")
 _operation_lock = Lock()
 STATIC = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -45,6 +45,12 @@ class TransferRequest(BaseModel):
 class ServiceTestRequest(BaseModel):
     serial: str
     test: str = "full"
+
+
+class CustomerReportRequest(BaseModel):
+    serial: str
+    diagnosis: dict
+    service_report_id: str | None = None
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -226,6 +232,31 @@ def service_test(req: ServiceTestRequest):
 def service_report(report_id: str):
     try:
         return services.report_html(report_id)
+    except Exception as e:
+        raise HTTPException(404, str(e))
+
+
+@app.post("/api/customer/report")
+def customer_report(req: CustomerReportRequest):
+    try:
+        service = None
+        if req.service_report_id:
+            service = services.get_report(req.service_report_id)
+            if not service:
+                raise ValueError("نتيجة فحص خدمة الصيانة غير موجودة أو انتهت صلاحيتها؛ أعد تنفيذ الفحص.")
+        created = services.build_customer_report(req.serial, req.diagnosis, service)
+        db.log("customer_report", req.serial, {"report_id": created["report_id"],
+                                               "has_service": created["has_service"],
+                                               "service_test": (service or {}).get("test")})
+        return created
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/customer/report/{report_id}", response_class=HTMLResponse)
+def customer_report_view(report_id: str):
+    try:
+        return services.customer_report_html(report_id)
     except Exception as e:
         raise HTTPException(404, str(e))
 

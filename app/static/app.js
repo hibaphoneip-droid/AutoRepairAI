@@ -201,6 +201,15 @@ const I18N = {
     hist_expand: 'تفاصيل', hist_collapse: 'إخفاء', hist_export_started: 'بدأ تنزيل ملف السجل (CSV).',
     ev_device_discovery: 'اكتشاف الأجهزة', ev_diagnosis: 'التشخيص', ev_ai_analysis: 'التحليل الذكي', ev_action: 'الإجراءات',
     ev_ios_probe: 'فحص iPhone', ev_frp_check: 'فحص FRP', ev_transfer: 'نقل بيانات', ev_service_test: 'فحص خدمة',
+    ev_customer_report: 'تقرير العميل', btn_customer_report: 'تقرير العميل (PDF)',
+    svc_customer_hint: 'لإنشاء تقرير العميل الموحّد نفّذ التشخيص الشامل وفحص خدمة الصيانة للجهاز نفسه، ثم اضغط «تقرير العميل (PDF)».',
+    toast_customer_first_diag: 'أنشئ تقرير التشخيص الشامل أولاً ثم أعد المحاولة.',
+    toast_customer_first_service: 'نفّذ فحص خدمة الصيانة أولاً (مثل فحص العتاد الشامل) ثم أعد المحاولة.',
+    toast_customer_other_device: 'نتيجة الخدمة أو التشخيص تخص جهازاً آخر؛ أعد تنفيذ الفحص للجهاز المحدد.',
+    toast_customer_creating: 'جاري تجهيز تقرير العميل…',
+    toast_customer_done: 'تقرير العميل جاهز. استخدم «طباعة / حفظ PDF» في صفحة التقرير.',
+    toast_customer_failed: 'فشل إنشاء تقرير العميل: {msg}',
+    toast_customer_blocked: 'المتصفح منع فتح نافذة التقرير. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',
     toast_select_device: 'اختر هاتف Android متصلاً أولاً', toast_need_report: 'أنشئ تقرير تشخيص أولاً',
     toast_error: 'خطأ', toast_copied: 'تم نسخ التقرير', toast_copy_failed: 'تعذر النسخ', toast_downloaded: 'تم تنزيل التقرير',
     toast_scan_failed: 'فشل فحص الأجهزة: {msg}', toast_diag_done: 'اكتمل التشخيص', toast_diag_failed: 'فشل التشخيص: {msg}',
@@ -338,6 +347,15 @@ const I18N = {
     hist_expand: 'Details', hist_collapse: 'Hide', hist_export_started: 'History CSV download started.',
     ev_device_discovery: 'Device discovery', ev_diagnosis: 'Diagnosis', ev_ai_analysis: 'AI analysis', ev_action: 'Actions',
     ev_ios_probe: 'iPhone probe', ev_frp_check: 'FRP check', ev_transfer: 'Data transfer', ev_service_test: 'Service check',
+    ev_customer_report: 'Customer report', btn_customer_report: 'Customer report (PDF)',
+    svc_customer_hint: 'To create the unified customer report, run the full diagnosis and a repair service check for the same device, then click “Customer report (PDF)”.',
+    toast_customer_first_diag: 'Run the full diagnosis first, then try again.',
+    toast_customer_first_service: 'Run a repair service check first (for example the full hardware check), then try again.',
+    toast_customer_other_device: 'The service or diagnosis result belongs to another device; rerun the check for the selected device.',
+    toast_customer_creating: 'Preparing the customer report…',
+    toast_customer_done: 'Customer report is ready. Use “Print / Save PDF” on the report page.',
+    toast_customer_failed: 'Could not create the customer report: {msg}',
+    toast_customer_blocked: 'The browser blocked the report window. Allow pop-ups and try again.',
     toast_select_device: 'Select a connected Android phone first', toast_need_report: 'Create a diagnosis report first',
     toast_error: 'Error', toast_copied: 'Report copied', toast_copy_failed: 'Copy failed', toast_downloaded: 'Report downloaded',
     toast_scan_failed: 'Device scan failed: {msg}', toast_diag_done: 'Diagnosis complete', toast_diag_failed: 'Diagnosis failed: {msg}',
@@ -1681,12 +1699,38 @@ function printServiceResult() {
   w.focus();
 }
 
+async function openCustomerReport() {
+  if (!lastReport) { toast(t('toast_customer_first_diag'), 'warn'); return; }
+  if (!lastServiceResult) { toast(t('toast_customer_first_service'), 'warn'); return; }
+  if (!lastServiceResult.report_id) { toast(t('toast_print_old'), 'warn'); return; }
+  if (lastReport.serial !== lastServiceResult.serial) { toast(t('toast_customer_other_device'), 'warn'); return; }
+  const w = window.open('about:blank', '_blank');
+  if (!w) { toast(t('toast_customer_blocked'), 'warn'); return; }
+  toast(t('toast_customer_creating'), '');
+  try {
+    const r = await call('/api/customer/report', {
+      method: 'POST',
+      body: JSON.stringify({
+        serial: lastReport.serial,
+        diagnosis: lastReport,
+        service_report_id: lastServiceResult.report_id,
+      }),
+    });
+    w.location.href = r.url;
+    toast(t('toast_customer_done'), 'ok');
+    refreshActivity();
+  } catch (e) {
+    try { w.close(); } catch { /* ignore */ }
+    toast(t('toast_customer_failed', { msg: e.message }), 'danger');
+  }
+}
+
 /* ---------- history ---------- */
 let historyCache = { items: [], total: 0, limit: 12, offset: 0, has_more: false };
 const EVENT_LABEL_KEYS = {
   device_discovery: 'ev_device_discovery', diagnosis: 'ev_diagnosis', ai_analysis: 'ev_ai_analysis',
   action: 'ev_action', ios_probe: 'ev_ios_probe', transfer: 'ev_transfer',
-  frp_check: 'ev_frp_check', service_test: 'ev_service_test',
+  frp_check: 'ev_frp_check', service_test: 'ev_service_test', customer_report: 'ev_customer_report',
 };
 const EVENT_STATUS_KEYS = { success: 'st_success', failed: 'st_failed', pending: 'st_pending', cancelled: 'st_cancelled' };
 
@@ -1737,6 +1781,9 @@ function summarizePayload(ev) {
     };
     const st = { ok: 'ss_ok', warn: 'ss_warn', unknown: 'ss_unknown', info: 'ss_info' };
     return (names[p.test] || p.test || '') + ' • ' + (st[p.status] ? t(st[p.status]) : (p.status || ''));
+  }
+  if (ev.event_type === 'customer_report') {
+    return (p.report_id || '') + (p.has_service ? ' • ' + t('ev_diagnosis') + ' + ' + t('ev_service_test') : ' • ' + t('ev_diagnosis'));
   }
   return JSON.stringify(p).slice(0, 120);
 }

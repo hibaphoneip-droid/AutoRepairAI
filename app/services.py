@@ -402,3 +402,227 @@ def report_html(report_id: str) -> str:
   <button class="close" onclick="window.close()">إغلاق</button>
 </div>
 </body></html>"""
+
+
+# ---------- unified customer report (diagnosis + repair service) ----------
+_CUSTOMER_REPORTS: dict[str, dict[str, Any]] = {}
+MAX_CUSTOMER_REPORTS = 50
+
+
+def get_report(report_id: str) -> dict[str, Any] | None:
+    return _REPORTS.get(report_id)
+
+
+def build_customer_report(serial: str, diagnosis: dict[str, Any],
+                          service: dict[str, Any] | None = None) -> dict[str, Any]:
+    if not isinstance(diagnosis, dict) or diagnosis.get("serial") != serial:
+        raise ValueError("بيانات التشخيص لا تطابق الجهاز المحدد؛ أعد التشخيص.")
+    if service is not None and service.get("serial") != serial:
+        raise ValueError("نتيجة فحص خدمة الصيانة تخص جهازاً آخر.")
+    rid = "cr-" + uuid.uuid4().hex[:12]
+    now = datetime.now()
+    _CUSTOMER_REPORTS[rid] = {"serial": serial, "diagnosis": diagnosis, "service": service,
+                              "service_test": (service or {}).get("test"), "created_at": now}
+    while len(_CUSTOMER_REPORTS) > MAX_CUSTOMER_REPORTS:
+        _CUSTOMER_REPORTS.pop(next(iter(_CUSTOMER_REPORTS)))
+    return {"report_id": rid, "url": f"/api/customer/report/{rid}", "serial": serial,
+            "has_service": service is not None, "created_at": now.strftime("%Y-%m-%d %H:%M")}
+
+
+def _diagnosis_notes(diag: dict[str, Any]) -> list[str]:
+    """Simple rule-based notes from the real readings. Not a final fault diagnosis."""
+    summary = diag.get("summary") or {}
+    b = summary.get("battery") or {}
+    st = summary.get("storage") or {}
+    lg = summary.get("logcat") or {}
+    notes: list[str] = []
+    level = b.get("level_percent")
+    if level is None:
+        notes.append("قراءة مستوى البطارية غير متاحة.")
+    elif level < 20:
+        notes.append(f"مستوى البطارية منخفض ({level}%).")
+    temp = b.get("temperature_c")
+    if temp is not None and temp >= 40:
+        notes.append(f"حرارة البطارية مرتفعة ({temp}°م).")
+    health = b.get("health")
+    if health in ("تالف", "يتجاوز الحرارة", "يتجاوز الجهد", "بارد", "خطأ غير محدد"):
+        notes.append(f"حالة البطارية تحتاج مراجعة: {health}.")
+    used = st.get("used_percent")
+    if used is not None and used >= 90:
+        notes.append(f"مساحة التخزين شبه ممتلئة ({used}%).")
+    errors = lg.get("errors")
+    if errors is not None and errors >= 20:
+        notes.append(f"عدد كبير من أخطاء سجل النظام ({errors} خطأ).")
+    if not notes:
+        notes.append("لا توجد ملاحظات حرجة في القراءات المتاحة.")
+    return notes
+
+
+def customer_report_html(report_id: str) -> str:
+    item = _CUSTOMER_REPORTS.get(report_id)
+    if not item:
+        raise ValueError("تقرير العميل غير موجود. أنشئ التقرير من جديد.")
+    diag = item["diagnosis"]
+    service = item.get("service")
+    serial = item["serial"]
+    e = html.escape
+    shop_name = os.getenv("SHOP_NAME", "AutoRepair")
+    shop_contact = " — ".join(x for x in (os.getenv("SHOP_PHONE", ""),
+                                          os.getenv("SHOP_ADDRESS", "")) if x)
+    props = diag.get("properties") or {}
+    summary = diag.get("summary") or {}
+    b = summary.get("battery") or {}
+    st = summary.get("storage") or {}
+    pk = summary.get("packages") or {}
+    lg = summary.get("logcat") or {}
+    date = item["created_at"].strftime("%Y-%m-%d %H:%M")
+
+    def val(v: Any) -> str:
+        return e(str(v)) if v not in (None, "") else "—"
+
+    device_rows = "".join(
+        f'<tr><th>{label}</th><td class="v">{val(v)}</td></tr>' for label, v in (
+            ("الشركة المصنعة", props.get("ro.product.manufacturer")),
+            ("الطراز", props.get("ro.product.model")),
+            ("إصدار Android", props.get("ro.build.version.release")),
+            ("مستوى API", props.get("ro.build.version.sdk")),
+            ("الرقم التسلسلي", serial),
+        ))
+
+    def metric(value: Any, label: str, sub: str = "") -> str:
+        sub_html = f'<div class="m-sub">{e(sub)}</div>' if sub else ""
+        return (f'<div class="metric"><div class="m-val">{val(value)}</div>'
+                f'<div class="m-lab">{e(label)}</div>{sub_html}</div>')
+
+    level = b.get("level_percent")
+    temp = b.get("temperature_c")
+    bat_sub = " • ".join(str(x) for x in (
+        b.get("status"), b.get("health"), f"{temp}°م" if temp is not None else None) if x)
+    st_sub = (f'مستخدم {st.get("used")} من {st.get("size")} — متاح {st.get("available")}'
+              if st.get("used") and st.get("size") else "")
+    pk_note = "تعذرت القراءة" if pk.get("error") else "تطبيق مثبت من المستخدم"
+    metrics = "".join((
+        metric(f"{level}%" if level is not None else "—", "البطارية", bat_sub),
+        metric(f'{st.get("used_percent")}%' if st.get("used_percent") is not None else "—",
+               "التخزين /data", st_sub),
+        metric(pk.get("count") if isinstance(pk.get("count"), int) else "—", "تطبيقات المستخدم", pk_note),
+        metric(lg.get("errors") if lg.get("errors") is not None else "—", "أخطاء سجل النظام",
+               f'{lg.get("lines", 0)} سطر • {lg.get("warnings", 0)} تحذير'),
+    ))
+    notes_html = "".join(f"<li>{e(n)}</li>" for n in _diagnosis_notes(diag))
+
+    if service:
+        sections = service.get("sections") or [service]
+        status = service.get("status", "")
+        blocks = []
+        for sec in sections:
+            rows = "".join(
+                f'<tr><th>{e(str(f.get("label", "")))}</th><td>{e(str(f.get("value", "")))}</td></tr>'
+                for f in (sec.get("fields") or []))
+            sec_status = sec.get("status", "")
+            note = f'<p class="note">{e(str(sec.get("summary", "")))}</p>' if sec.get("summary") else ""
+            blocks.append(
+                f'<div class="sec"><div class="sec-head"><h3>{e(str(sec.get("name", "")))}</h3>'
+                f'<span class="badge {e(str(sec_status))}">{e(STATUS_LABELS.get(sec_status, str(sec_status)))}</span>'
+                f'</div>{note}<table>{rows}</table></div>')
+        service_html = (
+            f'<p class="meta">{e(str(service.get("name", "فحص خدمة الصيانة")))}'
+            f' <span class="overall {e(str(status))}">{e(STATUS_LABELS.get(status, str(status)))}</span></p>'
+            f'<p class="note">{e(str(service.get("summary", "")))}</p>' + "".join(blocks))
+    else:
+        service_html = '<p class="note">لم تُجرَ خدمة صيانة ضمن هذا التقرير.</p>'
+
+    return f"""<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تقرير العميل — {e(str(serial))}</title>
+<style>
+  @page{{size:A4;margin:13mm}}
+  *{{box-sizing:border-box}}
+  body{{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#eef2f7;color:#0f172a;margin:0;padding:24px 16px}}
+  .report{{max-width:820px;margin:0 auto;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:28px 30px;box-shadow:0 6px 24px rgba(15,23,42,.08)}}
+  .head{{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:3px solid #1d4ed8;padding-bottom:14px}}
+  .brand{{font-size:13px;font-weight:700;color:#1d4ed8;letter-spacing:.4px}}
+  h1{{margin:4px 0 2px;font-size:23px}}
+  .shop{{font-size:15px;font-weight:600;margin-top:2px}}
+  .meta{{color:#475569;font-size:13px;margin:3px 0}}
+  .doc{{text-align:left;font-size:12.5px;color:#475569;white-space:nowrap;line-height:1.8}}
+  .doc strong{{color:#0f172a}}
+  h2{{font-size:16px;margin:22px 0 8px;padding-right:9px;border-right:4px solid #1d4ed8;line-height:1.3}}
+  .metrics{{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}}
+  .metric{{border:1px solid #cbd5e1;border-radius:9px;padding:9px 10px;background:#f8fafc}}
+  .m-val{{font-size:20px;font-weight:700;color:#0f172a;line-height:1.2}}
+  .m-lab{{font-size:12px;color:#475569;margin-top:2px}}
+  .m-sub{{font-size:11px;color:#64748b;margin-top:3px;line-height:1.5}}
+  ul{{margin:6px 0 0;padding-right:20px;color:#334155;font-size:13.5px;line-height:1.9}}
+  table{{width:100%;border-collapse:collapse;font-size:13.5px;margin:4px 0 10px}}
+  th,td{{padding:6px 9px;border-bottom:1px solid #e2e8f0;text-align:right;vertical-align:top}}
+  th{{width:38%;color:#475569;font-weight:600}}
+  td{{font-family:Consolas,monospace;direction:ltr;text-align:right;overflow-wrap:anywhere}}
+  td.v{{font-family:inherit}}
+  .badge{{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12px;background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;white-space:nowrap}}
+  .badge.ok{{background:#dcfce7;color:#166534;border-color:#86efac}}
+  .badge.warn{{background:#fef3c7;color:#92400e;border-color:#fcd34d}}
+  .badge.unknown{{background:#fee2e2;color:#991b1b;border-color:#fca5a5}}
+  .overall{{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;border:1px solid #cbd5e1;vertical-align:middle}}
+  .overall.ok{{background:#dcfce7;color:#166534;border-color:#86efac}}
+  .overall.warn{{background:#fef3c7;color:#92400e;border-color:#fcd34d}}
+  .overall.unknown{{background:#fee2e2;color:#991b1b;border-color:#fca5a5}}
+  .sec{{margin-top:12px}}
+  .sec-head{{display:flex;justify-content:space-between;align-items:center;gap:8px}}
+  h3{{font-size:14.5px;margin:0}}
+  .note{{color:#475569;font-size:13px;margin:4px 0 6px;line-height:1.7}}
+  .signs{{display:flex;justify-content:space-between;gap:24px;margin-top:34px;font-size:13px;color:#334155}}
+  .signs div{{flex:1;border-top:1px dashed #94a3b8;padding-top:8px}}
+  .foot{{margin-top:18px;color:#64748b;font-size:11.5px;line-height:1.8;border-top:1px solid #e2e8f0;padding-top:10px}}
+  .toolbar{{max-width:820px;margin:14px auto 0;display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}}
+  .toolbar button{{padding:10px 24px;border:0;border-radius:9px;background:#2563eb;color:#fff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}}
+  .toolbar button.close{{background:#64748b}}
+  .toolbar .hint{{font-size:12px;color:#64748b;width:100%;text-align:center}}
+  @media print{{
+    body{{background:#fff;padding:0}}
+    .report{{max-width:none;border:0;border-radius:0;padding:0;box-shadow:none}}
+    .toolbar{{display:none}}
+    .sec,.metric,.signs{{break-inside:avoid}}
+    h2{{break-after:avoid}}
+  }}
+</style></head><body>
+<div class="report">
+  <div class="head">
+    <div>
+      <div class="brand">AutoRepair AI</div>
+      <div class="shop">{e(shop_name)}</div>
+      {f'<p class="meta">{e(shop_contact)}</p>' if shop_contact else ''}
+      <h1>تقرير فحص الجهاز للعميل</h1>
+      <p class="meta">تقرير موحّد: التشخيص البرمجي + نتيجة خدمة الصيانة — قراءة فقط</p>
+    </div>
+    <div class="doc">
+      رقم التقرير: <strong>{e(str(report_id))}</strong><br>
+      التاريخ: {e(date)}<br>
+      الجهاز: <strong>{e(str(serial))}</strong>
+    </div>
+  </div>
+
+  <h2>بيانات الجهاز</h2>
+  <table>{device_rows}</table>
+
+  <h2>ملخص التشخيص البرمجي</h2>
+  <div class="metrics">{metrics}</div>
+  <p class="note">ملاحظات تلقائية مبنية على القراءات أعلاه (ليست تشخيصاً نهائياً للأعطال):</p>
+  <ul>{notes_html}</ul>
+
+  <h2>نتيجة خدمة الصيانة</h2>
+  {service_html}
+
+  <div class="signs">
+    <div>توقيع الفني: ....................................</div>
+    <div>توقيع العميل: ....................................</div>
+  </div>
+  <p class="foot">هذا التقرير للقراءة فقط ولا يغيّر إعدادات الجهاز. كل الفحوصات نُفّذت عبر ADB على الجهاز المحدد وقت إنشاء التقرير. بعض اختبارات العتاد تحتاج تأكيداً يدوياً من العميل.</p>
+</div>
+<div class="toolbar">
+  <button onclick="window.print()">طباعة / حفظ PDF</button>
+  <button class="close" onclick="window.close()">إغلاق</button>
+  <div class="hint">لحفظ ملف PDF: اضغط الزر ثم اختر «Save as PDF» أو «حفظ بتنسيق PDF» من نافذة الطباعة.</div>
+</div>
+</body></html>"""
