@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AutoRepair AI — Smartphone Diagnostics Workstation</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/styles.css?v=1.2.0">
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><span class="ico" data-icon="wrench"></span></div>
+      <div class="brand-text">
+        <h1>AutoRepair AI</h1>
+        <span class="version" id="app-version">v1.1.0</span>
+      </div>
+    </div>
+    <div class="topbar-status" aria-label="System status">
+      <span class="pill" id="pill-adb" data-i18n-title="tip_adb"><i class="dot"></i><span class="pill-text">ADB</span></span>
+      <span class="pill" id="pill-android"><i class="dot"></i><span class="pill-text">Android</span></span>
+      <span class="pill" id="pill-ios"><i class="dot"></i><span class="pill-text">iPhone</span></span>
+    </div>
+    <div class="topbar-actions">
+      <div class="notif-wrap">
+        <button class="icon-btn" id="btn-notifications" data-i18n-title="notif_title" aria-label="الإشعارات">
+          <span class="ico" data-icon="bell"></span>
+          <span class="notif-badge" id="notif-count" hidden>0</span>
+        </button>
+        <div class="dropdown" id="notif-panel" hidden>
+          <div class="dropdown-head">
+            <strong data-i18n="notif_title">الإشعارات</strong>
+            <button class="link-btn" onclick="showView('history')" data-i18n="notif_all">كل السجل</button>
+          </div>
+          <div id="notif-list"></div>
+        </div>
+      </div>
+      <select id="lang-select" class="lang-select" aria-label="Language" data-i18n-title="tip_lang">
+        <option value="ar">العربية</option>
+        <option value="en">English</option>
+      </select>
+      <button class="icon-btn" id="btn-settings" data-i18n-title="settings_title" aria-label="الإعدادات">
+        <span class="ico" data-icon="gear"></span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <nav class="sidebar" id="sidebar" aria-label="Main navigation"></nav>
+
+    <main class="content" id="content">
+      <!-- ============ DASHBOARD ============ -->
+      <section class="view active" id="view-dashboard" data-view="dashboard">
+        <div class="view-head">
+          <div>
+            <h2 data-i18n="dash_title">لوحة التحكم</h2>
+            <p class="view-sub" data-i18n="dash_sub">نظرة سريعة على حالة الاتصال والعمليات الأخيرة.</p>
+          </div>
+          <div class="actions">
+            <button class="btn" onclick="scanDevices()"><span class="ico" data-icon="refresh"></span><span data-i18n="btn_discover">اكتشاف الأجهزة</span></button>
+          </div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-ico blue"><span class="ico" data-icon="devices"></span></span>
+            <div><div class="stat-label" data-i18n="stat_devices">الأجهزة المتصلة</div><div class="stat-value" id="stat-devices">0</div><div class="stat-sub" id="stat-devices-sub">—</div></div>
+          </div>
+          <div class="stat-card">
+            <span class="stat-ico slate"><span class="ico" data-icon="history"></span></span>
+            <div><div class="stat-label" data-i18n="stat_total">إجمالي العمليات</div><div class="stat-value" id="stat-total">0</div><div class="stat-sub" id="stat-today">—</div></div>
+          </div>
+          <div class="stat-card">
+            <span class="stat-ico green"><span class="ico" data-icon="check"></span></span>
+            <div><div class="stat-label" data-i18n="stat_success">عمليات ناجحة</div><div class="stat-value" id="stat-success">0</div></div>
+          </div>
+          <div class="stat-card">
+            <span class="stat-ico red"><span class="ico" data-icon="alert"></span></span>
+            <div><div class="stat-label" data-i18n="stat_failed">عمليات فاشلة</div><div class="stat-value" id="stat-failed">0</div></div>
+          </div>
+          <div class="stat-card">
+            <span class="stat-ico amber"><span class="ico" data-icon="clock"></span></span>
+            <div><div class="stat-label" data-i18n="stat_pending">عمليات معلقة</div><div class="stat-value" id="stat-pending">0</div></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h3 data-i18n="dash_device_title">الجهاز المحدد</h3>
+              <button class="btn small ghost" onclick="showView('devices')" data-i18n="btn_details">التفاصيل</button>
+            </div>
+            <div id="dash-device"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3 data-i18n="dash_quick_title">إجراءات سريعة</h3></div>
+            <div class="quick-grid">
+              <button class="quick-btn" onclick="showView('diagnostics')"><span class="ico" data-icon="diagnostics"></span><span data-i18n="quick_diag">تشخيص جديد</span></button>
+              <button class="quick-btn" onclick="showView('frp')"><span class="ico" data-icon="shield"></span><span data-i18n="quick_frp">فحص FRP</span></button>
+              <button class="quick-btn" onclick="showView('transfer')"><span class="ico" data-icon="transfer"></span><span data-i18n="quick_transfer">نقل الملفات</span></button>
+              <button class="quick-btn" onclick="showView('services')"><span class="ico" data-icon="services"></span><span data-i18n="quick_services">خدمات الصيانة</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 data-i18n="dash_recent_title">آخر العمليات</h3>
+            <button class="btn small ghost" onclick="showView('history')" data-i18n="btn_all_history">كل السجل</button>
+          </div>
+          <div id="dash-recent-empty" class="empty" data-i18n="dash_recent_empty">لا توجد عمليات مسجلة بعد.</div>
+          <div id="dash-recent" class="recent-list"></div>
+        </div>
+      </section>
+
+      <!-- ============ DEVICES ============ -->
+      <section class="view" id="view-devices" data-view="devices">
+        <div class="view-head">
+          <div>
+            <h2 data-i18n="dev_title">إدارة الأجهزة</h2>
+            <p class="view-sub" data-i18n="dev_sub">اكتشف الهواتف الموصولة، اختر جهازاً، واعرض بياناته الأساسية.</p>
+          </div>
+          <div class="actions">
+            <button class="btn primary" id="btn-scan" onclick="scanDevices()"><span class="ico" data-icon="refresh"></span><span data-i18n="btn_discover">اكتشاف الأجهزة</span></button>
+            <button class="btn" id="btn-refresh" onclick="scanDevices(true)"><span class="ico" data-icon="refresh"></span><span data-i18n="btn_refresh">تحديث</span></button>
+            <button class="btn" id="btn-deselect" onclick="deselectDevice()" disabled><span class="ico" data-icon="x"></span><span data-i18n="btn_deselect">إلغاء الاختيار</span></button>
+          </div>
+        </div>
+        <p class="hint" id="discover-msg" role="status" aria-live="polite">اضغط «اكتشاف الأجهزة» للبحث عن هاتف متصل.</p>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3 data-i18n="dev_list_title">هواتف Android</h3><span class="badge" id="device-count-badge">0</span></div>
+            <div id="device-list" class="device-list"></div>
+            <div id="device-empty" class="empty" data-i18n="dev_empty">لم يتم العثور على هاتف. وصّل كابلاً جيداً وفعّل USB debugging ثم اضغط «اكتشاف الأجهزة».</div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3 data-i18n="dev_info_title">معلومات الجهاز المحدد</h3></div>
+            <div id="device-detail-empty" class="empty" data-i18n="dev_info_empty">اختر هاتفاً لعرض معلوماته.</div>
+            <div id="device-detail" hidden></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 data-i18n="dev_ios_title">iPhone / iOS</h3>
+            <button class="btn" id="btn-ios" onclick="checkIos()"><span class="ico" data-icon="phone"></span><span data-i18n="btn_ios">فحص موصل iPhone</span></button>
+          </div>
+          <p class="hint" data-i18n="dev_ios_hint">يعتمد اكتشاف iPhone على أداة pymobiledevice3. بعض الفحوصات غير متاحة على Windows وتظهر حالة الموصل فقط.</p>
+          <div id="ios-result" class="ios-result"><div class="empty" data-i18n="ios_empty">اضغط «فحص موصل iPhone» لفحص الأداة والأجهزة الموصولة.</div></div>
+        </div>
+      </section>
+
+      <!-- ============ DIAGNOSTICS ============ -->
+      <section class="view" id="view-diagnostics" data-view="diagnostics">
+        <div class="view-head">
+          <div>
+            <h2 data-i18n="diag_title">مركز التشخيص الذكي</h2>
+            <p class="view-sub" data-i18n="diag_sub">اختر خدمة تشخيص. كل بطاقة تستخدم الفحص الحقيقي المتاح على الجهاز المحدد.</p>
+          </div>
+          <div class="actions">
+            <button class="btn primary" id="btn-diagnose" onclick="diagnose()"><span class="ico" data-icon="play"></span><span data-i18n="btn_full_diag">تشخيص Android الشامل</span></button>
+          </div>
+        </div>
+        <p class="hint" id="selected-msg">اختر هاتفاً من قسم الأجهزة.</p>
+        <div class="diag-grid">
+          <div class="diag-card">
+            <div class="diag-top"><span class="diag-ico blue"><span class="ico" data-icon="diagnostics"></span></span><span class="badge ok" data-i18n="badge_available">متاح</span></div>
+            <h3 data-i18n="card_full_t">تشخيص Android الشامل</h3>
+            <p data-i18n="card_full_d">يجمع البطارية والتخزين والتطبيقات وعينة من سجل النظام في تقرير واحد.</p>
+            <button class="btn small primary" onclick="diagnose()" data-i18n="btn_run">تشغيل</button>
+          </div>
+          <div class="diag-card">
+            <div class="diag-top"><span class="diag-ico slate"><span class="ico" data-icon="phone"></span></span><span class="badge ok" data-i18n="badge_available">متاح</span></div>
+            <h3 data-i18n="card_ios_t">تشخيص iPhone</h3>
+            <p data-i18n="card_ios_d">فحص موصل pymobiledevice3 والأجهزة الموصولة وحالة الأداة.</p>
+            <button class="btn small primary" onclick="checkIos('diag-ios-result')" data-i18n="btn_run">تشغيل</button>
+          </div>
+          <div class="diag-card">
+            <div class="diag-top"><span class="diag-ico green"><span class="ico" data-icon="battery"></span></span><span class="badge ok" data-i18n="badge_available">متاح</span></div>
+            <h3 data-i18n="card_battery_t">صحة البطارية</h3>
+            <p data-i18n="card_battery_d">المستوى، الحرارة، الجهد، الصحة، مصدر الشحن، وتيار البطارية.</p>
+            <button class="btn small primary" onclick="runQuickCard('battery')" data-i18n="btn_run">تشغيل</button>
+          </div>
+          <div class="diag-card">
+            <div class="diag-top"><span class="diag-ico slate"><span class="ico" data-icon="harddrive"></span></span><span class="badge ok" data-i18n="badge_available">متاح</span></div>
+            <h3 data-i18n="card_storage_t">تحليل التخزين</h3>
+            <p data-i18n="card_storage_d">مساحة /data المستخدمة والمتاحة من التشخيص الشامل.</p>
+            <button class="btn small primary" onclick="runQuickCard('storage')" data-i18n="btn_run">تشغيل</button>
+          </div>
+          <div class="diag-card unavailable">
+            <div class="diag-top"><span class="diag-ico amber"><span class="ico" data-icon="activity"></span></span><span class="badge warn" data-i18n="badge_unavailable">غير متاح</span></div>
+            <h3 data-i18n="card_perf_t">أداء النظام</h3>
+            <p data-i18n="card_perf_d">قياس المعالج والذاكرة غير مدعوم في هذا الإصدار. لا تظهر نتائج تقديرية.</p>
+            <button class="btn small" disabled data-i18n="btn_unavailable">غير متاح</button>
+          </div>
+          <div class="diag-card">
+            <div class="diag-top"><span class="diag-ico blue"><span class="ico" data-icon="wifi"></span></span><span class="badge ok" data-i18n="badge_available">متاح</span></div>
+            <h3 data-i18n="card_network_t">تشخيص الشبكة</h3>
+            <p data-i18n="card_network_d">Wi-Fi، بيانات الجوال، البلوتوث، الشريحة، المشغّل، ونوع الشبكة.</p>
+            <button class="btn small primary" onclick="runQuickCard('network')" data-i18n="btn_run">تشغيل</button>
+          </div>
+          <div class="diag-card">
+            <div class="diag-top"><span class="diag-ico slate"><span class="ico" data-icon="apps"></span></span><span class="badge ok" data-i18n="badge_available">متاح</span></div>
+            <h3 data-i18n="card_apps_t">تحليل التطبيقات المثبتة</h3>
+            <p data-i18n="card_apps_d">عدد وأسماء تطبيقات المستخدم من التشخيص الشامل.</p>
+            <button class="btn small primary" onclick="runQuickCard('apps')" data-i18n="btn_run">تشغيل</button>
+          </div>
+          <div class="diag-card">
+            <div class="diag-top"><span class="diag-ico green"><span class="ico" data-icon="shield"></span></span><span class="badge ok" data-i18n="badge_available">متاح</span></div>
+            <h3 data-i18n="card_security_t">تشخيص الأمان</h3>
+            <p data-i18n="card_security_d">مؤشرات قفل إعادة الضبط (FRP) للقراءة فقط دون أي تغيير.</p>
+            <button class="btn small primary" onclick="runQuickCard('security')" data-i18n="btn_run">تشغيل</button>
+          </div>
+          <div class="diag-card">
+            <div class="diag-top"><span class="diag-ico amber"><span class="ico" data-icon="filetext"></span></span><span class="badge ok" data-i18n="badge_available">متاح</span></div>
+            <h3 data-i18n="card_logs_t">تحليل سجل النظام</h3>
+            <p data-i18n="card_logs_d">عينة من Logcat مع عدد الأخطاء والتحذيرات وأكثر الوسوم.</p>
+            <button class="btn small primary" onclick="runQuickCard('logs')" data-i18n="btn_run">تشغيل</button>
+          </div>
+        </div>
+        <div id="diag-quick" class="card" hidden></div>
+        <div class="card" id="diag-ios-card" hidden>
+          <div class="card-head">
+            <h3 data-i18n="card_ios_t">تشخيص iPhone</h3>
+            <button class="btn small" onclick="checkIos('diag-ios-result')"><span class="ico" data-icon="refresh"></span><span data-i18n="btn_ios_short">إعادة الفحص</span></button>
+          </div>
+          <div id="diag-ios-result" class="ios-result"></div>
+        </div>
+        <div id="progress" class="progress" hidden><div class="spinner"></div><span data-i18n="progress_diag">جاري جمع الأدلة من الهاتف…</span></div>
+        <div id="report-empty" class="empty" data-i18n="report_empty">لا يوجد تقرير بعد. اضغط «تشخيص Android الشامل».</div>
+        <div class="card report-card" id="report" hidden>
+          <div class="report-head">
+            <div><strong id="report-title"></strong> <span class="badge" data-i18n="badge_readonly">قراءة فقط</span></div>
+            <div class="actions">
+              <button class="btn small" onclick="analyzeFromReport()"><span class="ico" data-icon="ai"></span><span data-i18n="btn_ai_from_report">تحليل بالذكاء الاصطناعي</span></button>
+              <button class="btn small" onclick="copyReport()"><span class="ico" data-icon="copy"></span><span data-i18n="btn_copy_json">نسخ JSON</span></button>
+              <button class="btn small" onclick="downloadReport()"><span class="ico" data-icon="download"></span><span data-i18n="btn_download">تنزيل التقرير</span></button>
+            </div>
+          </div>
+          <div class="stats" id="report-stats"></div>
+          <div class="tabs" role="tablist" id="report-tabs"></div>
+          <div class="tab-body" id="report-body"></div>
+        </div>
+      </section>
+
+      <!-- ============ FRP ============ -->
+      <section class="view" id="view-frp" data-view="frp">
+        <div class="view-head">
+          <div>
+            <h2 data-i18n="frp_title">مركز فحص FRP</h2>
+            <p class="view-sub" data-i18n="frp_sub">فحص مؤشرات قفل إعادة الضبط للقراءة فقط.</p>
+          </div>
+          <button class="btn primary" id="btn-frp" onclick="checkFrp()"><span class="ico" data-icon="shield"></span><span data-i18n="btn_frp">فحص حالة FRP</span></button>
+        </div>
+        <div class="notice warn" data-i18n="frp_notice">هذا الفحص للقراءة فقط. لا يتجاوز القفل ولا يغيّر أي إعداد على الجهاز، ولا يستطيع تأكيد وجود القفل بشكل قاطع.</div>
+        <div id="frp-empty" class="empty" data-i18n="frp_empty">اختر هاتفاً من قسم الأجهزة ثم اضغط «فحص حالة FRP».</div>
+        <div class="card" id="frp-result" hidden></div>
+      </section>
+
+      <!-- ============ AI ============ -->
+      <section class="view" id="view-ai" data-view="ai">
+        <div class="view-head">
+          <div>
+            <h2 data-i18n="ai_title">تحليل الذكاء الاصطناعي</h2>
+            <p class="view-sub" data-i18n="ai_sub">شرح فني للمشكلات المكتشفة وتوصيات مبنية على تقرير التشخيص.</p>
+          </div>
+          <button class="btn primary" id="btn-analyze" onclick="analyze()"><span class="ico" data-icon="ai"></span><span data-i18n="btn_analyze">تحليل آخر تقرير</span></button>
+        </div>
+        <p class="hint" id="ai-msg" data-i18n="ai_msg">يعمل التحليل بعد إنشاء تقرير تشخيص. يعمل محلياً بالقواعد إن لم يُضبط مزود ذكاء اصطناعي.</p>
+        <div id="analysis-empty" class="empty" data-i18n="ai_empty">لا يوجد تحليل بعد.</div>
+        <div class="card" id="analysis" hidden>
+          <div class="analysis-head">
+            <span class="badge" id="analysis-provider"></span>
+            <span class="badge" id="analysis-confidence"></span>
+          </div>
+          <div id="analysis-error" class="alert danger" hidden></div>
+          <h3 class="sub" data-i18n="ai_explain_t">الشرح الفني</h3>
+          <p class="analysis-text" id="analysis-text"></p>
+          <h3 class="sub" data-i18n="ai_findings_t">المشكلات والمؤشرات المكتشفة</h3>
+          <p class="hint" data-i18n="ai_findings_hint">هذه مؤشرات من القواعد المحلية أو النموذج وليست تشخيصاً نهائياً. راجع كل مؤشر قبل تنفيذ أي إصلاح.</p>
+          <ul id="findings" class="findings"></ul>
+        </div>
+      </section>
+
+      <!-- ============ ACTIONS ============ -->
+      <section class="view" id="view-actions" data-view="actions">
+        <div class="view-head">
+          <div>
+            <h2 data-i18n="act_title">مركز إجراءات الإصلاح</h2>
+            <p class="view-sub" data-i18n="act_sub">الإجراءات المتاحة مصنفة حسب النوع، مع شرح ما يفعله كل إجراء ومخاطره.</p>
+          </div>
+        </div>
+        <div class="notice danger" data-i18n="act_notice">لا يوجد مسح بيانات أو تفليش أو تغيير Bootloader في هذا الإصدار. تظهر الإجراءات المسموحة فقط، وتحتاج موافقة صريحة عند الحاجة.</div>
+        <div id="action-result" class="alert" hidden></div>
+        <div class="action-groups" id="action-groups">
+          <div class="card action-group" data-category="power"><h3 data-i18n="cat_power">البطارية والطاقة</h3><div class="action-list" data-list="power"></div></div>
+          <div class="card action-group" data-category="system"><h3 data-i18n="cat_system">نظام Android</h3><div class="action-list" data-list="system"></div></div>
+          <div class="card action-group" data-category="network"><h3 data-i18n="cat_network">الشبكة</h3><div class="action-list" data-list="network"></div></div>
+          <div class="card action-group" data-category="storage"><h3 data-i18n="cat_storage">التخزين</h3><div class="action-list" data-list="storage"></div></div>
+          <div class="card action-group" data-category="apps"><h3 data-i18n="cat_apps">التطبيقات</h3><div class="action-list" data-list="apps"></div></div>
+          <div class="card action-group" data-category="performance"><h3 data-i18n="cat_performance">الأداء</h3><div class="action-list" data-list="performance"></div></div>
+        </div>
+      </section>
+
+      <!-- ============ TRANSFER ============ -->
+      <section class="view" id="view-transfer" data-view="transfer">
+        <div class="view-head">
+          <div>
+            <h2 data-i18n="tr_title">مركز نقل الملفات</h2>
+            <p class="view-sub" data-i18n="tr_sub">انسخ مجلدات آمنة من هاتف Android إلى هاتف آخر أو الكمبيوتر أو ذاكرة USB.</p>
+          </div>
+          <button class="btn" id="btn-transfer-refresh" onclick="loadTransferTargets();loadTransferFolders()"><span class="ico" data-icon="refresh"></span><span data-i18n="btn_refresh">تحديث</span></button>
+        </div>
+        <p class="hint" id="transfer-msg">وصّل هاتف Android المصدر. اختر الوجهة: هاتف آخر، أو مجلداً على هذا الكمبيوتر، أو ذاكرة USB.</p>
+        <div class="card">
+          <div class="transfer-grid">
+            <label class="field">
+              <span data-i18n="tr_source">الهاتف المصدر (منه)</span>
+              <select id="src-serial" onchange="loadTransferFolders()"><option value="">اختر الهاتف المصدر</option></select>
+            </label>
+            <label class="field">
+              <span data-i18n="tr_target_type">نوع الوجهة (إليه)</span>
+              <select id="transfer-target-type" onchange="onTargetTypeChange()">
+                <option value="phone" data-i18n="tr_type_phone">هاتف Android آخر</option>
+                <option value="computer" data-i18n="tr_type_computer">مجلد على هذا الكمبيوتر</option>
+                <option value="usb" data-i18n="tr_type_usb">ذاكرة USB</option>
+              </select>
+            </label>
+            <label class="field" id="dst-phone-field">
+              <span data-i18n="tr_dst_phone">الهاتف الهدف</span>
+              <select id="dst-serial"><option value="">اختر الهاتف الهدف</option></select>
+            </label>
+            <label class="field" id="dst-computer-field" hidden>
+              <span data-i18n="tr_dst_computer">مسار المجلد على الكمبيوتر</span>
+              <span class="input-row">
+                <input type="text" id="transfer-computer-path" list="computer-folders" placeholder="مثال: C:\Users\name\Desktop" oninput="updateTransferButton()">
+                <button type="button" class="btn small" onclick="loadTransferTargets()" data-i18n="btn_update_paths">تحديث المسارات</button>
+              </span>
+              <datalist id="computer-folders"></datalist>
+            </label>
+            <label class="field" id="dst-usb-field" hidden>
+              <span data-i18n="tr_dst_usb">ذاكرة USB المتصلة</span>
+              <span class="input-row">
+                <select id="transfer-usb-path" onchange="updateTransferButton()"><option value="">اختر ذاكرة USB</option></select>
+                <button type="button" class="btn small" onclick="loadTransferTargets()" data-i18n="btn_rescan">إعادة الفحص</button>
+              </span>
+            </label>
+          </div>
+          <div class="transfer-direction" id="transfer-direction"></div>
+          <div class="card-head sub-head">
+            <h3 data-i18n="tr_folders_title">المجلدات المتاحة على الهاتف المصدر</h3>
+            <button class="btn small" id="btn-transfer-folders" onclick="loadTransferFolders()"><span class="ico" data-icon="refresh"></span><span data-i18n="btn_folders">فحص المجلدات</span></button>
+          </div>
+          <div id="transfer-folders" class="folder-grid"></div>
+          <div class="transfer-options">
+            <label><input type="checkbox" id="transfer-separate" checked> <span data-i18n="tr_option_separate">نسخ إلى مجلد منفصل AutoRepairTransfer على الوجهة (لا يغيّر الملفات الموجودة)</span></label>
+            <label><input type="checkbox" id="transfer-overwrite"> <span data-i18n="tr_option_overwrite">استبدال الملفات الموجودة على الوجهة</span></label>
+          </div>
+          <div class="notice warn" data-i18n="tr_notice">النقل ينسخ ملفات من الهاتف المصدر إلى الوجهة المختارة ويتطلب موافقتك الصريحة. تأكد أنك تملك الجهاز والوجهة أو لديك إذن مالكهما. لا يشمل النقل إعدادات النظام أو التطبيقات أو كلمات المرور.</div>
+          <button class="btn primary" id="btn-transfer-start" onclick="openTransfer()"><span class="ico" data-icon="transfer"></span><span data-i18n="btn_start_transfer">بدء نقل البيانات (يتطلب تأكيداً)</span></button>
+        </div>
+
+        <div class="card" id="transfer-progress-card" hidden>
+          <div class="card-head"><h3 data-i18n="tr_progress_title">تقدّم النقل</h3><span class="badge" id="transfer-speed">—</span></div>
+          <div class="progress-bar"><div class="bar" id="transfer-bar"></div></div>
+          <div class="transfer-status">
+            <span id="transfer-status-text"></span>
+            <button class="btn small danger-outline" id="btn-transfer-cancel" onclick="cancelTransfer()" data-i18n="tr_cancel">إلغاء النقل</button>
+          </div>
+          <div class="transfer-counts" id="transfer-counts"></div>
+          <div id="transfer-log" class="transfer-log"></div>
+        </div>
+        <div id="transfer-result" class="alert" hidden></div>
+
+        <div class="card">
+          <div class="card-head"><h3 data-i18n="tr_history_title">سجل عمليات النقل</h3></div>
+          <div id="transfer-history-empty" class="empty" data-i18n="tr_history_empty">لا توجد عمليات نقل سابقة.</div>
+          <div id="transfer-history" class="recent-list"></div>
+        </div>
+      </section>
+
+      <!-- ============ SERVICES ============ -->
+      <section class="view" id="view-services" data-view="services">
+        <div class="view-head">
+          <div>
+            <h2 data-i18n="svc_title">خدمات الصيانة للعملاء</h2>
+            <p class="view-sub" data-i18n="svc_sub">فحوصات سريعة للعتاد تُعرض بلغة واضحة ويمكن طباعة تقريرها للعميل.</p>
+          </div>
+          <div class="actions">
+            <button class="btn primary" id="btn-hw-all" onclick="runServiceTest('full')"><span class="ico" data-icon="play"></span><span data-i18n="btn_hw_all">فحص العتاد الشامل</span></button>
+            <button class="btn" onclick="printServiceResult()"><span class="ico" data-icon="print"></span><span data-i18n="btn_print">طباعة النتيجة</span></button>
+          </div>
+        </div>
+        <p class="hint">اختر هاتف Android من قسم الأجهزة ثم اختر الخدمة. كل الفحوصات للقراءة فقط ولا تغيّر أي إعداد على الجهاز.</p>
+        <p class="hint" id="service-device-msg">اختر هاتفاً من قسم الأجهزة لبدء خدمة الفحص.</p>
+        <div class="service-grid" id="service-grid"></div>
+        <div id="service-progress" class="progress" hidden><div class="spinner"></div><span data-i18n="svc_progress">جاري تنفيذ الفحص…</span></div>
+        <div class="card" id="service-result" hidden>
+          <div class="report-head">
+            <div><strong id="service-result-title"></strong> <span class="badge" id="service-result-badge">قراءة فقط</span></div>
+          </div>
+          <p class="frp-summary" id="service-result-summary"></p>
+          <div id="service-result-body"></div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head" data-i18n="svc_other_title">خدمات أخرى متاحة</h3>
+          <div class="service-links">
+            <button class="btn small" onclick="showView('diagnostics')" data-i18n="svc_link_diag">التشخيص البرمجي</button>
+            <button class="btn small" onclick="showView('frp')" data-i18n="svc_link_frp">فحص FRP</button>
+            <button class="btn small" onclick="showView('transfer')" data-i18n="svc_link_transfer">نقل البيانات</button>
+            <button class="btn small" onclick="showView('actions')" data-i18n="svc_link_actions">إجراءات الإصلاح</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ HISTORY ============ -->
+      <section class="view" id="view-history" data-view="history">
+        <div class="view-head">
+          <div>
+            <h2 data-i18n="hist_title">سجل العمليات</h2>
+            <p class="view-sub" data-i18n="hist_sub">ابحث وصفّ العمليات، وافتح تفاصيل كل عملية، وصدّر السجل عند الحاجة.</p>
+          </div>
+          <button class="btn" id="btn-history-export" onclick="exportHistory()"><span class="ico" data-icon="download"></span><span data-i18n="btn_export">تصدير CSV</span></button>
+        </div>
+        <div class="card">
+          <div class="filter-bar">
+            <input type="search" id="history-search" placeholder="بحث بالجهاز أو التفاصيل..." data-i18n-placeholder="hist_search_ph">
+            <select id="history-filter" aria-label="Operation type">
+              <option value="" data-i18n="hist_all_ops">كل العمليات</option>
+              <option value="device_discovery" data-i18n="ev_device_discovery">اكتشاف الأجهزة</option>
+              <option value="diagnosis" data-i18n="ev_diagnosis">التشخيص</option>
+              <option value="ai_analysis" data-i18n="ev_ai_analysis">التحليل الذكي</option>
+              <option value="action" data-i18n="ev_action">الإجراءات</option>
+              <option value="ios_probe" data-i18n="ev_ios_probe">فحص iPhone</option>
+              <option value="frp_check" data-i18n="ev_frp_check">فحص FRP</option>
+              <option value="transfer" data-i18n="ev_transfer">نقل بيانات</option>
+              <option value="service_test" data-i18n="ev_service_test">فحص خدمة</option>
+            </select>
+            <select id="history-status" aria-label="Status">
+              <option value="" data-i18n="hist_all_status">كل الحالات</option>
+              <option value="success" data-i18n="st_success">ناجحة</option>
+              <option value="failed" data-i18n="st_failed">فاشلة</option>
+              <option value="pending" data-i18n="st_pending">معلقة</option>
+              <option value="cancelled" data-i18n="st_cancelled">ملغاة</option>
+            </select>
+            <label class="date-field"><span data-i18n="hist_from">من</span><input type="date" id="history-from"></label>
+            <label class="date-field"><span data-i18n="hist_to">إلى</span><input type="date" id="history-to"></label>
+            <button class="btn small primary" onclick="loadHistory(true)"><span class="ico" data-icon="search"></span><span data-i18n="btn_search">بحث</span></button>
+            <button class="btn small ghost" onclick="clearHistoryFilters()" data-i18n="btn_clear_filters">مسح الفلاتر</button>
+          </div>
+          <div id="history-empty" class="empty" data-i18n="hist_empty">لا توجد عمليات مطابقة.</div>
+          <div id="history-wrap" class="table-wrap" hidden>
+            <table class="history-table">
+              <thead>
+                <tr>
+                  <th data-i18n="hist_col_time">الوقت</th>
+                  <th data-i18n="hist_col_op">العملية</th>
+                  <th data-i18n="hist_col_device">الجهاز</th>
+                  <th data-i18n="hist_col_status">الحالة</th>
+                  <th data-i18n="hist_col_details">التفاصيل</th>
+                </tr>
+              </thead>
+              <tbody id="history-body"></tbody>
+            </table>
+          </div>
+          <div class="pagination" id="history-pagination" hidden>
+            <span id="history-info"></span>
+            <div class="actions">
+              <button class="btn small" id="history-prev" onclick="historyPage(-1)" data-i18n="hist_prev">السابق</button>
+              <button class="btn small" id="history-next" onclick="historyPage(1)" data-i18n="hist_next">التالي</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ============ MODALS ============ -->
+<div class="modal" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-box">
+    <h3 id="confirm-title" data-i18n="modal_reboot_title">تأكيد إعادة التشغيل</h3>
+    <p><span data-i18n="modal_reboot_text">هل توافق على إعادة تشغيل الهاتف</span> <strong id="confirm-device"></strong>؟ <span data-i18n="modal_reboot_warn">قد يتوقف العمل الجاري على الجهاز.</span></p>
+    <div class="actions end">
+      <button class="btn" onclick="closeReboot()" data-i18n="btn_cancel">إلغاء</button>
+      <button class="btn danger" id="confirm-reboot" onclick="confirmReboot()" data-i18n="modal_reboot_confirm">نعم، أعد التشغيل</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="transfer-modal" hidden role="dialog" aria-modal="true" aria-labelledby="transfer-modal-title">
+  <div class="modal-box">
+    <h3 id="transfer-modal-title" data-i18n="tr_modal_title">تأكيد نقل البيانات</h3>
+    <div id="transfer-summary" class="transfer-summary"></div>
+    <p data-i18n="tr_modal_text">يبدأ النقل عند الضغط على «ابدأ النقل». يمكنك إلغاؤه أثناء العمل. لا تفصل الكابل عن الهاتف.</p>
+    <div class="actions end">
+      <button class="btn" onclick="closeTransfer()" data-i18n="btn_cancel">إلغاء</button>
+      <button class="btn primary" id="confirm-transfer" onclick="confirmTransfer()" data-i18n="tr_modal_confirm">ابدأ النقل</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="settings-modal" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h3 id="settings-title" data-i18n="settings_title">الإعدادات</h3>
+      <button class="icon-btn" id="settings-close" aria-label="Close"><span class="ico" data-icon="x"></span></button>
+    </div>
+    <div class="kv" id="settings-info"></div>
+    <h4 class="sub" data-i18n="settings_safety">الإجراءات المسموحة (سياسة الأمان)</h4>
+    <div id="settings-actions" class="safety-list"></div>
+    <p class="hint" data-i18n="settings_lang_note">اللغة الإنجليزية تترجم واجهة التطبيق. الرسائل القادمة من الخادم تبقى بالعربية.</p>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/static/app.js?v=1.2.0"></script>
+</body>
+</html>
